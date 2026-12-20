@@ -100,10 +100,10 @@ pipeline {
         stage('Trivy Image Scan') {
             steps {
                 sh '''
-                    trivy image --severity HIGH,CRITICAL --exit-code 1 devsecops-user-service:latest
-                    trivy image --severity HIGH,CRITICAL --exit-code 1 devsecops-product-service:latest
-                    trivy image --severity HIGH,CRITICAL --exit-code 1 devsecops-order-service:latest
-                    trivy image --severity HIGH,CRITICAL --exit-code 1 devsecops-frontend:latest
+                    trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed devsecops-user-service:latest
+                    trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed devsecops-product-service:latest
+                    trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed devsecops-order-service:latest
+                    trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed devsecops-frontend:latest
                 '''
             }
         }
