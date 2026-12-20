@@ -1,11 +1,9 @@
-
 pipeline {
     agent any
 
     stages {
         stage('Checkout') {
             steps {
-                echo 'Checking out DevSecOps platform source code'
                 checkout scm
             }
         }
@@ -14,11 +12,9 @@ pipeline {
             steps {
                 dir('user-service') {
                     sh '''
-                        docker run --rm \
-                          -v "$PWD:/app" \
-                          -w /app \
-                          python:3.12-slim \
-                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
+                        python3 -m venv venv
+                        venv/bin/pip install -r requirements.txt
+                        venv/bin/python -m pytest -v
                     '''
                 }
             }
@@ -28,11 +24,9 @@ pipeline {
             steps {
                 dir('product-service') {
                     sh '''
-                        docker run --rm \
-                          -v "$PWD:/app" \
-                          -w /app \
-                          python:3.12-slim \
-                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
+                        python3 -m venv venv
+                        venv/bin/pip install -r requirements.txt
+                        venv/bin/python -m pytest -v
                     '''
                 }
             }
@@ -42,11 +36,9 @@ pipeline {
             steps {
                 dir('order-service') {
                     sh '''
-                        docker run --rm \
-                          -v "$PWD:/app" \
-                          -w /app \
-                          python:3.12-slim \
-                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
+                        python3 -m venv venv
+                        venv/bin/pip install -r requirements.txt
+                        venv/bin/python -m pytest -v
                     '''
                 }
             }
