@@ -3,9 +3,9 @@ import axios from "axios";
 import "./App.css";
 
 const API = {
-  users: "http://localhost:8001",
-  products: "http://localhost:8002",
-  orders: "http://localhost:8003",
+  users: "/api/users",
+  products: "/api/products",
+  orders: "/api/orders",
 };
 
 function App() {
