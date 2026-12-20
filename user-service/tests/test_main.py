@@ -5,9 +5,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.main import app, User
+from app.main import app
+from app.main import User
 from app.database import Base, get_db
 
+
+TEST_PASSWORD = "test-password"
 
 SQLALCHEMY_DATABASE_URL = "sqlite://"
 
@@ -59,7 +62,7 @@ def test_create_user():
         json={
             "username": "testuser",
             "email": "test@example.com",
-            "password": "StrongPass123"
+            "password": TEST_PASSWORD
         }
     )
 
@@ -73,7 +76,7 @@ def test_duplicate_user():
     payload = {
         "username": "testuser",
         "email": "test@example.com",
-        "password": "StrongPass123"
+        "password": TEST_PASSWORD
     }
 
     client.post("/users", json=payload)
@@ -88,7 +91,7 @@ def test_get_user():
         json={
             "username": "testuser",
             "email": "test@example.com",
-            "password": "StrongPass123"
+            "password": TEST_PASSWORD
         }
     )
 
