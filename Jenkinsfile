@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -40,6 +41,18 @@ pipeline {
                         venv/bin/pip install -r requirements.txt
                         venv/bin/python -m pytest -v
                     '''
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                script {
+                    def scannerHome = tool 'sonar-scanner'
+
+                    withSonarQubeEnv('sonarqube-local') {
+                        sh "${scannerHome}/bin/sonar-scanner"
+                    }
                 }
             }
         }
