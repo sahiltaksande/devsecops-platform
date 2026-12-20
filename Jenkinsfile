@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -13,8 +14,11 @@ pipeline {
             steps {
                 dir('user-service') {
                     sh '''
-                        python -m pip install -r requirements.txt
-                        python -m pytest -v
+                        docker run --rm \
+                          -v "$PWD:/app" \
+                          -w /app \
+                          python:3.12-slim \
+                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
                     '''
                 }
             }
@@ -24,8 +28,11 @@ pipeline {
             steps {
                 dir('product-service') {
                     sh '''
-                        python -m pip install -r requirements.txt
-                        python -m pytest -v
+                        docker run --rm \
+                          -v "$PWD:/app" \
+                          -w /app \
+                          python:3.12-slim \
+                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
                     '''
                 }
             }
@@ -35,8 +42,11 @@ pipeline {
             steps {
                 dir('order-service') {
                     sh '''
-                        python -m pip install -r requirements.txt
-                        python -m pytest -v
+                        docker run --rm \
+                          -v "$PWD:/app" \
+                          -w /app \
+                          python:3.12-slim \
+                          sh -c "pip install --no-cache-dir -r requirements.txt && python -m pytest -v"
                     '''
                 }
             }
