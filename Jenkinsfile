@@ -85,5 +85,16 @@ pipeline {
                 }
             }
         }
+
+        stage('Build Docker Images') {
+            steps {
+                sh '''
+                    docker build -t devsecops-user-service:latest ./user-service
+                    docker build -t devsecops-product-service:latest ./product-service
+                    docker build -t devsecops-order-service:latest ./order-service
+                    docker build -t devsecops-frontend:latest ./frontend
+                '''
+            }
+        }
     }
 }
