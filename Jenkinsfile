@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -6,6 +5,14 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+
+        stage('Gitleaks Secret Scan') {
+            steps {
+                sh '''
+                    gitleaks detect --source . --no-git --redact --exit-code 1
+                '''
             }
         }
 
