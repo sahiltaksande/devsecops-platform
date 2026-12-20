@@ -7,3 +7,4 @@ passlib[bcrypt]
 pytest
 httpx
 alembic
+setuptools>=78.1.1

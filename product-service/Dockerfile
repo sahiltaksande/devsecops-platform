@@ -26,6 +26,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 COPY --from=builder /opt/venv /opt/venv
+RUN rm -f /opt/venv/lib/python3.12/site-packages/pip/_vendor/bom.cdx.json
 
 COPY app/ ./app/
 
