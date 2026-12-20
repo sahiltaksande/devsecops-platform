@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -47,6 +48,27 @@ pipeline {
                         python3 -m venv venv
                         venv/bin/pip install -r requirements.txt
                         venv/bin/python -m pytest -v
+                    '''
+                }
+            }
+        }
+
+        stage('Python Dependency Scan') {
+            steps {
+                sh '''
+                    pip-audit -r user-service/requirements.txt
+                    pip-audit -r product-service/requirements.txt
+                    pip-audit -r order-service/requirements.txt
+                '''
+            }
+        }
+
+        stage('Frontend Dependency Scan') {
+            steps {
+                dir('frontend') {
+                    sh '''
+                        npm ci
+                        npm audit --audit-level=high
                     '''
                 }
             }
