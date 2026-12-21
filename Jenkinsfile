@@ -7,6 +7,7 @@ pipeline {
         AWS_ACCOUNT_ID = '742875367662'
         ECR_REGISTRY = '742875367662.dkr.ecr.ap-south-1.amazonaws.com'
         GITOPS_REPO = 'https://github.com/sahiltaksande/devsecops-gitops.git'
+        RELEASE_VERSION = '2.0'
     }
 
     stages {
@@ -22,6 +23,7 @@ pipeline {
                     ).trim()
 
                     echo "Building images with tag: ${env.IMAGE_TAG}"
+                    echo "Release version: ${env.RELEASE_VERSION}"
                 }
             }
         }
@@ -286,7 +288,9 @@ pipeline {
                         "USER_DIGEST=${env.DIGEST_USER_SERVICE}",
                         "PRODUCT_DIGEST=${env.DIGEST_PRODUCT_SERVICE}",
                         "ORDER_DIGEST=${env.DIGEST_ORDER_SERVICE}",
-                        "FRONTEND_DIGEST=${env.DIGEST_FRONTEND}"
+                        "FRONTEND_DIGEST=${env.DIGEST_FRONTEND}",
+                        "RELEASE_VERSION=${env.RELEASE_VERSION}",
+                        "RELEASE_COMMIT=${env.IMAGE_TAG}"
                     ]) {
 
                         sh '''
@@ -298,12 +302,24 @@ from pathlib import Path
 
 registry = os.environ["ECR_REGISTRY"]
 
+release_version = os.environ["RELEASE_VERSION"]
+release_commit = os.environ["RELEASE_COMMIT"]
+
 deployments = {
     "user-service": os.environ["USER_DIGEST"],
     "product-service": os.environ["PRODUCT_DIGEST"],
     "order-service": os.environ["ORDER_DIGEST"],
     "frontend": os.environ["FRONTEND_DIGEST"],
 }
+
+annotations = {
+    "app.devsecops.io/release-version": release_version,
+    "app.devsecops.io/release-commit": release_commit,
+    "app.devsecops.io/release-trigger": "jenkins-ci",
+}
+
+def indentation(line):
+    return len(line) - len(line.lstrip())
 
 for service, digest in deployments.items():
 
@@ -315,33 +331,111 @@ for service, digest in deployments.items():
     if not path.exists():
         raise SystemExit(f"Missing manifest: {path}")
 
-    lines = path.read_text().splitlines(keepends=True)
-    updated = False
+    lines = path.read_text().splitlines()
+
+    # Locate Deployment spec
+    spec_index = next(
+        (i for i, line in enumerate(lines)
+         if line == "spec:"),
+        None
+    )
+
+    if spec_index is None:
+        raise SystemExit(f"Deployment spec not found: {path}")
+
+    # Locate Pod template
+    template_index = next(
+        (i for i in range(spec_index + 1, len(lines))
+         if lines[i] == "  template:"),
+        None
+    )
+
+    if template_index is None:
+        raise SystemExit(f"Pod template not found: {path}")
+
+    # Locate Pod template metadata
+    metadata_index = next(
+        (i for i in range(template_index + 1, len(lines))
+         if lines[i] == "    metadata:"),
+        None
+    )
+
+    if metadata_index is None:
+        raise SystemExit(f"Pod template metadata not found: {path}")
+
+    # Locate annotations within Pod template metadata
+    annotations_index = next(
+        (i for i in range(metadata_index + 1, len(lines))
+         if indentation(lines[i]) <= 4
+         or lines[i] == "      annotations:"),
+        None
+    )
+
+    if annotations_index is not None and lines[annotations_index] == "      annotations:":
+        block_start = annotations_index + 1
+        block_end = block_start
+
+        while block_end < len(lines):
+            line = lines[block_end]
+
+            if line.strip() and indentation(line) <= 6:
+                break
+
+            block_end += 1
+
+        existing = {}
+
+        for key, value in annotations.items():
+            existing[key] = f'        {key}: "{value}"'
+
+        for key, new_line in existing.items():
+            found = False
+
+            for i in range(block_start, block_end):
+                if lines[i].strip().startswith(key + ":"):
+                    lines[i] = new_line
+                    found = True
+                    break
+
+            if not found:
+                lines.insert(block_end, new_line)
+                block_end += 1
+
+    else:
+        new_annotations = ["      annotations:"]
+
+        for key, value in annotations.items():
+            new_annotations.append(f'        {key}: "{value}"')
+
+        lines[metadata_index + 1:metadata_index + 1] = new_annotations
+
+    # Update immutable image digest
+    image_updated = False
 
     for index, line in enumerate(lines):
-
         if (
             line.lstrip().startswith("image:")
             and f"devsecops-{service}" in line
         ):
-            indent = line[:len(line) - len(line.lstrip())]
+            indent = line[:indentation(line)]
 
-            new_image = (
+            lines[index] = (
                 f"{indent}image: "
                 f"{registry}/devsecops-{service}@{digest}"
             )
 
-            lines[index] = new_image + chr(10)
-            updated = True
+            image_updated = True
             break
 
-    if not updated:
-        raise SystemExit(
-            f"Image reference not found for {service} in {path}"
-        )
+    if not image_updated:
+        raise SystemExit(f"Image reference not found for {service}")
 
-    path.write_text("".join(lines))
-    print(f"Updated {service}: {digest}")
+    path.write_text("\\n".join(lines) + "\\n")
+
+    print(f"Updated {service}")
+    print(f"  Image digest: {digest}")
+    print(f"  Release version: {release_version}")
+    print(f"  Release commit: {release_commit}")
 
 print("All four deployment manifests updated successfully.")
 PY
@@ -358,7 +452,7 @@ PY
                             if git diff --cached --quiet; then
                                 echo "No GitOps changes detected"
                             else
-                                git commit -m "Deploy application images ${IMAGE_TAG}"
+                                git commit -m "Release v${RELEASE_VERSION} - ${IMAGE_TAG}"
                             fi
                         '''
 
@@ -376,8 +470,8 @@ PY
                                 cat > "$WORKSPACE/git-askpass.sh" <<'EOF'
 #!/bin/sh
 case "$1" in
-    *Username*) printf '%s\n' "$GIT_USERNAME" ;;
-    *Password*) printf '%s\n' "$GIT_TOKEN" ;;
+    *Username*) printf '%s\\n' "$GIT_USERNAME" ;;
+    *Password*) printf '%s\\n' "$GIT_TOKEN" ;;
 esac
 EOF
 
@@ -398,7 +492,7 @@ EOF
 
     post {
         success {
-            echo 'SUCCESS: Images pushed to ECR and GitOps repository updated.'
+            echo 'SUCCESS: Images pushed to ECR and GitOps repository updated with release annotations.'
         }
 
         failure {
