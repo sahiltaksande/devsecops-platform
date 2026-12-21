@@ -7,11 +7,6 @@ pipeline {
         disableConcurrentBuilds()
     }
 
-    environment {
-        IMAGE_TAG = ''
-        GIT_COMMIT_FULL = ''
-    }
-
     stages {
 
         stage('Checkout') {
@@ -28,11 +23,22 @@ pipeline {
                         error("Invalid Git commit SHA: ${commit}")
                     }
 
-                    env.GIT_COMMIT_FULL = commit
-                    env.IMAGE_TAG = commit.take(12)
+                    def imageTag = commit.substring(0, 12)
 
-                    echo "Image tag: ${env.IMAGE_TAG}"
-                    echo "Full commit: ${env.GIT_COMMIT_FULL}"
+                    env.GIT_COMMIT_FULL = commit
+                    env.IMAGE_TAG = imageTag
+
+                    echo "======================================"
+                    echo "CHECKOUT INFORMATION"
+                    echo "Full commit: ${commit}"
+                    echo "Image tag: ${imageTag}"
+                    echo "======================================"
+
+                    sh '''
+                        set -eu
+                        echo "Git HEAD: $(git rev-parse HEAD)"
+                        echo "Git short SHA: $(git rev-parse --short=12 HEAD)"
+                    '''
                 }
             }
         }
@@ -123,15 +129,22 @@ pipeline {
         stage('Validate Image Tag') {
             steps {
                 script {
-                    if (!env.IMAGE_TAG?.trim()) {
-                        error('IMAGE_TAG is empty.')
+                    def tag = env.IMAGE_TAG?.trim()
+                    def commit = env.GIT_COMMIT_FULL?.trim()
+
+                    if (!tag) {
+                        error('IMAGE_TAG is empty. Checkout stage did not set it.')
                     }
 
-                    if (!(env.IMAGE_TAG ==~ /^[0-9a-f]{12}$/)) {
-                        error("Invalid IMAGE_TAG: ${env.IMAGE_TAG}")
+                    if (!(tag ==~ /^[0-9a-f]{12}$/)) {
+                        error("Invalid IMAGE_TAG: ${tag}")
                     }
 
-                    echo "Validated Docker image tag: ${env.IMAGE_TAG}"
+                    if (!commit || commit.substring(0, 12) != tag) {
+                        error('IMAGE_TAG does not match GIT_COMMIT_FULL.')
+                    }
+
+                    echo "Validated IMAGE_TAG: ${tag}"
                 }
             }
         }
@@ -139,7 +152,11 @@ pipeline {
         stage('Build Docker Images') {
             steps {
                 sh '''
-                    set -e
+                    set -eu
+
+                    echo "Building images with tag: ${IMAGE_TAG}"
+
+                    test -n "${IMAGE_TAG}"
 
                     docker build -t devsecops-user-service:${IMAGE_TAG} ./user-service
                     docker build -t devsecops-product-service:${IMAGE_TAG} ./product-service
@@ -152,7 +169,9 @@ pipeline {
         stage('Prepare Image Artifacts') {
             steps {
                 sh '''
-                    set -e
+                    set -eu
+
+                    test -n "${IMAGE_TAG}"
 
                     mkdir -p images
 
