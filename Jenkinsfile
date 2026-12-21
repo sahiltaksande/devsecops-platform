@@ -27,6 +27,7 @@ pipeline {
         stage('Gitleaks Secret Scan') {
             steps {
                 sh '''
+                    set -e
                     gitleaks detect --source . --no-git --redact --exit-code 1
                 '''
             }
@@ -36,6 +37,7 @@ pipeline {
             steps {
                 dir('user-service') {
                     sh '''
+                        set -e
                         python3 -m venv venv
                         venv/bin/pip install -r requirements.txt
                         venv/bin/python -m pytest -v
@@ -48,6 +50,7 @@ pipeline {
             steps {
                 dir('product-service') {
                     sh '''
+                        set -e
                         python3 -m venv venv
                         venv/bin/pip install -r requirements.txt
                         venv/bin/python -m pytest -v
@@ -60,6 +63,7 @@ pipeline {
             steps {
                 dir('order-service') {
                     sh '''
+                        set -e
                         python3 -m venv venv
                         venv/bin/pip install -r requirements.txt
                         venv/bin/python -m pytest -v
@@ -71,6 +75,7 @@ pipeline {
         stage('Python Dependency Scan') {
             steps {
                 sh '''
+                    set -e
                     pip-audit -r user-service/requirements.txt
                     pip-audit -r product-service/requirements.txt
                     pip-audit -r order-service/requirements.txt
@@ -82,6 +87,7 @@ pipeline {
             steps {
                 dir('frontend') {
                     sh '''
+                        set -e
                         npm ci
                         npm audit --audit-level=high
                     '''
@@ -188,32 +194,72 @@ pipeline {
                             passwordVariable: 'AWS_SECRET_ACCESS_KEY'
                         )
                     ]) {
-                        def services = [
-                            'user-service',
-                            'product-service',
-                            'order-service',
-                            'frontend'
-                        ]
 
-                        services.each { service ->
-                            def digest = sh(
-                                script: """
-                                    aws ecr describe-images \
-                                      --repository-name devsecops-${service} \
-                                      --image-ids imageTag=${IMAGE_TAG} \
-                                      --region ${AWS_DEFAULT_REGION} \
-                                      --query 'imageDetails[0].imageDigest' \
-                                      --output text
-                                """,
-                                returnStdout: true
-                            ).trim()
+                        env.DIGEST_USER_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-user-service \
+                                  --image-ids imageTag=${IMAGE_TAG} \
+                                  --region ${AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                            if (!digest.startsWith('sha256:')) {
-                                error("Could not retrieve digest for ${service}")
-                            }
+                        env.DIGEST_PRODUCT_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-product-service \
+                                  --image-ids imageTag=${IMAGE_TAG} \
+                                  --region ${AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                            env["DIGEST_${service.toUpperCase().replace('-', '_')}"] = digest
+                        env.DIGEST_ORDER_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-order-service \
+                                  --image-ids imageTag=${IMAGE_TAG} \
+                                  --region ${AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
+
+                        env.DIGEST_FRONTEND = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-frontend \
+                                  --image-ids imageTag=${IMAGE_TAG} \
+                                  --region ${AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
+
+                        if (!env.DIGEST_USER_SERVICE.startsWith('sha256:')) {
+                            error('Invalid user-service image digest')
                         }
+
+                        if (!env.DIGEST_PRODUCT_SERVICE.startsWith('sha256:')) {
+                            error('Invalid product-service image digest')
+                        }
+
+                        if (!env.DIGEST_ORDER_SERVICE.startsWith('sha256:')) {
+                            error('Invalid order-service image digest')
+                        }
+
+                        if (!env.DIGEST_FRONTEND.startsWith('sha256:')) {
+                            error('Invalid frontend image digest')
+                        }
+
+                        echo 'All four ECR image digests retrieved successfully.'
                     }
                 }
             }
@@ -258,7 +304,7 @@ deployments = {
 for service, digest in deployments.items():
 
     if not digest.startswith("sha256:"):
-        raise SystemExit(f"Invalid digest for {service}: {digest}")
+        raise SystemExit(f"Invalid digest for {service}")
 
     path = Path("kubernetes/deployments") / f"{service}.yaml"
 
