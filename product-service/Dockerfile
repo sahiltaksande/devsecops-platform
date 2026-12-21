@@ -29,6 +29,8 @@ COPY --from=builder /opt/venv /opt/venv
 RUN rm -f /opt/venv/lib/python3.12/site-packages/pip/_vendor/bom.cdx.json
 
 COPY app/ ./app/
+COPY alembic.ini ./
+COPY migrations/ ./migrations/
 
 RUN useradd --create-home --uid 10001 appuser && \
     chown -R appuser:appuser /app
