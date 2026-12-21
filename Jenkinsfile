@@ -7,7 +7,6 @@ pipeline {
         AWS_ACCOUNT_ID = '742875367662'
         ECR_REGISTRY = '742875367662.dkr.ecr.ap-south-1.amazonaws.com'
         GITOPS_REPO = 'https://github.com/sahiltaksande/devsecops-gitops.git'
-        RELEASE_VERSION = '2.0'
     }
 
     stages {
@@ -22,8 +21,26 @@ pipeline {
                         returnStdout: true
                     ).trim()
 
-                    echo "Building images with tag: ${env.IMAGE_TAG}"
+                    env.GIT_COMMIT_FULL = sh(
+                        script: 'git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    def releaseTag = sh(
+                        script: 'git describe --tags --exact-match HEAD 2>/dev/null || true',
+                        returnStdout: true
+                    ).trim()
+
+                    if (!(releaseTag ==~ /^v[0-9]+\.[0-9]+\.[0-9]+$/)) {
+                        error("Missing or invalid release tag on HEAD: '${releaseTag}'. Expected vX.Y.Z")
+                    }
+
+                    env.RELEASE_VERSION = releaseTag.substring(1)
+
+                    echo "Image tag: ${env.IMAGE_TAG}"
+                    echo "Release tag: ${releaseTag}"
                     echo "Release version: ${env.RELEASE_VERSION}"
+                    echo "Full commit: ${env.GIT_COMMIT_FULL}"
                 }
             }
         }
@@ -290,7 +307,7 @@ pipeline {
                         "ORDER_DIGEST=${env.DIGEST_ORDER_SERVICE}",
                         "FRONTEND_DIGEST=${env.DIGEST_FRONTEND}",
                         "RELEASE_VERSION=${env.RELEASE_VERSION}",
-                        "RELEASE_COMMIT=${env.IMAGE_TAG}"
+                        "RELEASE_COMMIT=${env.GIT_COMMIT_FULL}"
                     ]) {
 
                         sh '''
@@ -301,7 +318,6 @@ import os
 from pathlib import Path
 
 registry = os.environ["ECR_REGISTRY"]
-
 release_version = os.environ["RELEASE_VERSION"]
 release_commit = os.environ["RELEASE_COMMIT"]
 
@@ -318,7 +334,7 @@ annotations = {
     "app.devsecops.io/release-trigger": "jenkins-ci",
 }
 
-def indentation(line):
+def indent(line):
     return len(line) - len(line.lstrip())
 
 for service, digest in deployments.items():
@@ -326,34 +342,22 @@ for service, digest in deployments.items():
     if not digest.startswith("sha256:"):
         raise SystemExit(f"Invalid digest for {service}: {digest}")
 
-    path = Path("kubernetes/deployments") / (service + ".yaml")
+    path = Path("kubernetes/deployments") / f"{service}.yaml"
 
     if not path.exists():
         raise SystemExit(f"Missing manifest: {path}")
 
     lines = path.read_text().splitlines()
 
-    # Locate Deployment spec
-    spec_index = next(
-        (i for i, line in enumerate(lines)
-         if line == "spec:"),
-        None
-    )
-
-    if spec_index is None:
-        raise SystemExit(f"Deployment spec not found: {path}")
-
-    # Locate Pod template
     template_index = next(
-        (i for i in range(spec_index + 1, len(lines))
-         if lines[i] == "  template:"),
+        (i for i, line in enumerate(lines)
+         if line == "  template:"),
         None
     )
 
     if template_index is None:
         raise SystemExit(f"Pod template not found: {path}")
 
-    # Locate Pod template metadata
     metadata_index = next(
         (i for i in range(template_index + 1, len(lines))
          if lines[i] == "    metadata:"),
@@ -363,81 +367,91 @@ for service, digest in deployments.items():
     if metadata_index is None:
         raise SystemExit(f"Pod template metadata not found: {path}")
 
-    # Locate annotations within Pod template metadata
-    annotations_index = next(
-        (i for i in range(metadata_index + 1, len(lines))
-         if indentation(lines[i]) <= 4
-         or lines[i] == "      annotations:"),
-        None
-    )
+    # Find the end of Pod template metadata.
+    metadata_end = len(lines)
 
-    if annotations_index is not None and lines[annotations_index] == "      annotations:":
-        block_start = annotations_index + 1
-        block_end = block_start
-
-        while block_end < len(lines):
-            line = lines[block_end]
-
-            if line.strip() and indentation(line) <= 6:
-                break
-
-            block_end += 1
-
-        existing = {}
-
-        for key, value in annotations.items():
-            existing[key] = f'        {key}: "{value}"'
-
-        for key, new_line in existing.items():
-            found = False
-
-            for i in range(block_start, block_end):
-                if lines[i].strip().startswith(key + ":"):
-                    lines[i] = new_line
-                    found = True
-                    break
-
-            if not found:
-                lines.insert(block_end, new_line)
-                block_end += 1
-
-    else:
-        new_annotations = ["      annotations:"]
-
-        for key, value in annotations.items():
-            new_annotations.append(f'        {key}: "{value}"')
-
-        lines[metadata_index + 1:metadata_index + 1] = new_annotations
-
-    # Update immutable image digest
-    image_updated = False
-
-    for index, line in enumerate(lines):
-        if (
-            line.lstrip().startswith("image:")
-            and f"devsecops-{service}" in line
-        ):
-            indent = line[:indentation(line)]
-
-            lines[index] = (
-                f"{indent}image: "
-                f"{registry}/devsecops-{service}@{digest}"
-            )
-
-            image_updated = True
+    for i in range(metadata_index + 1, len(lines)):
+        if lines[i].strip() and indent(lines[i]) <= 4:
+            metadata_end = i
             break
 
-    if not image_updated:
-        raise SystemExit(f"Image reference not found for {service}")
+    # Preserve labels and remove any previous annotations block.
+    metadata_body = lines[metadata_index + 1:metadata_end]
+    preserved = []
+    i = 0
 
-    path.write_text("\\n".join(lines) + "\\n")
+    while i < len(metadata_body):
+        line = metadata_body[i]
 
-    print(f"Updated {service}")
-    print(f"  Image digest: {digest}")
-    print(f"  Release version: {release_version}")
-    print(f"  Release commit: {release_commit}")
+        if line == "      annotations:":
+            i += 1
 
-print("All four deployment manifests updated successfully.")
+            while i < len(metadata_body):
+                current = metadata_body[i]
+
+                if current.strip() and indent(current) <= 6:
+                    break
+
+                i += 1
+
+            continue
+
+        preserved.append(line)
+        i += 1
+
+    # Add the fresh release annotations.
+    new_annotations = ["      annotations:"]
+
+    for key, value in annotations.items():
+        new_annotations.append(f'        {key}: "{value}"')
+
+    lines[metadata_index + 1:metadata_end] = (
+        preserved + new_annotations
+    )
+
+    # Update only this Deployment's container image.
+    image_matches = [
+        i for i, line in enumerate(lines)
+        if line.lstrip().startswith("image:")
+        and f"{registry}/devsecops-{service}" in line
+    ]
+
+    if len(image_matches) != 1:
+        raise SystemExit(
+            f"Expected exactly one image for {service}, "
+            f"found {len(image_matches)}"
+        )
+
+    image_index = image_matches[0]
+    image_indent = " " * indent(lines[image_index])
+
+    lines[image_index] = (
+        f"{image_indent}image: "
+        f"{registry}/devsecops-{service}@{digest}"
+    )
+
+    path.write_text(chr(10).join(lines) + chr(10))
+
+    # Validate the written manifest.
+    updated = path.read_text()
+
+    for key, value in annotations.items():
+        expected = f'{key}: "{value}"'
+        if expected not in updated:
+            raise SystemExit(
+                f"Annotation validation failed: {key} in {path}"
+            )
+
+    if f"{registry}/devsecops-{service}@{digest}" not in updated:
+        raise SystemExit(f"Image validation failed: {path}")
+
+    print(f"Updated and validated: {service}")
+    print(f"  Release: {release_version}")
+    print(f"  Commit: {release_commit}")
+    print(f"  Digest: {digest}")
+
+print("All four Deployment manifests updated successfully.")
+print("PostgreSQL StatefulSet was not modified.")
 PY
                         '''
 
@@ -492,11 +506,11 @@ EOF
 
     post {
         success {
-            echo 'SUCCESS: Images pushed to ECR and GitOps repository updated with release annotations.'
+            echo 'SUCCESS: Images pushed to ECR and all four GitOps Deployments updated with release annotations.'
         }
 
         failure {
-            echo 'FAILED: Check the Jenkins Console Output for the failed stage.'
+            echo 'FAILED: Check Jenkins Console Output for the failed stage.'
         }
     }
 }
