@@ -271,6 +271,8 @@ pipeline {
             steps {
                 dir('gitops') {
 
+                    deleteDir()
+
                     checkout([
                         $class: 'GitSCM',
                         branches: [[name: '*/main']],
