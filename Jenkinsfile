@@ -20,6 +20,8 @@ pipeline {
                         script: 'git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
+
+                    echo "Building images with tag: ${env.IMAGE_TAG}"
                 }
             }
         }
@@ -174,7 +176,7 @@ pipeline {
                             LOCAL_IMAGE="devsecops-${service}:latest"
                             ECR_IMAGE="${ECR_REGISTRY}/devsecops-${service}:${IMAGE_TAG}"
 
-                            echo "Pushing ${service}"
+                            echo "Pushing ${ECR_IMAGE}"
 
                             docker tag "$LOCAL_IMAGE" "$ECR_IMAGE"
                             docker push "$ECR_IMAGE"
@@ -199,8 +201,8 @@ pipeline {
                             script: """
                                 aws ecr describe-images \
                                   --repository-name devsecops-user-service \
-                                  --image-ids imageTag=${IMAGE_TAG} \
-                                  --region ${AWS_DEFAULT_REGION} \
+                                  --image-ids imageTag=${env.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
                                   --query 'imageDetails[0].imageDigest' \
                                   --output text
                             """,
@@ -211,8 +213,8 @@ pipeline {
                             script: """
                                 aws ecr describe-images \
                                   --repository-name devsecops-product-service \
-                                  --image-ids imageTag=${IMAGE_TAG} \
-                                  --region ${AWS_DEFAULT_REGION} \
+                                  --image-ids imageTag=${env.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
                                   --query 'imageDetails[0].imageDigest' \
                                   --output text
                             """,
@@ -223,8 +225,8 @@ pipeline {
                             script: """
                                 aws ecr describe-images \
                                   --repository-name devsecops-order-service \
-                                  --image-ids imageTag=${IMAGE_TAG} \
-                                  --region ${AWS_DEFAULT_REGION} \
+                                  --image-ids imageTag=${env.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
                                   --query 'imageDetails[0].imageDigest' \
                                   --output text
                             """,
@@ -235,8 +237,8 @@ pipeline {
                             script: """
                                 aws ecr describe-images \
                                   --repository-name devsecops-frontend \
-                                  --image-ids imageTag=${IMAGE_TAG} \
-                                  --region ${AWS_DEFAULT_REGION} \
+                                  --image-ids imageTag=${env.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
                                   --query 'imageDetails[0].imageDigest' \
                                   --output text
                             """,
@@ -244,22 +246,22 @@ pipeline {
                         ).trim()
 
                         if (!env.DIGEST_USER_SERVICE.startsWith('sha256:')) {
-                            error('Invalid user-service image digest')
+                            error('Invalid user-service digest')
                         }
 
                         if (!env.DIGEST_PRODUCT_SERVICE.startsWith('sha256:')) {
-                            error('Invalid product-service image digest')
+                            error('Invalid product-service digest')
                         }
 
                         if (!env.DIGEST_ORDER_SERVICE.startsWith('sha256:')) {
-                            error('Invalid order-service image digest')
+                            error('Invalid order-service digest')
                         }
 
                         if (!env.DIGEST_FRONTEND.startsWith('sha256:')) {
-                            error('Invalid frontend image digest')
+                            error('Invalid frontend digest')
                         }
 
-                        echo 'All four ECR image digests retrieved successfully.'
+                        echo 'All four ECR digests retrieved successfully.'
                     }
                 }
             }
@@ -273,7 +275,7 @@ pipeline {
                         $class: 'GitSCM',
                         branches: [[name: '*/main']],
                         userRemoteConfigs: [[
-                            url: "${GITOPS_REPO}",
+                            url: "${env.GITOPS_REPO}",
                             credentialsId: 'github-gitops'
                         ]]
                     ])
@@ -304,9 +306,9 @@ deployments = {
 for service, digest in deployments.items():
 
     if not digest.startswith("sha256:"):
-        raise SystemExit(f"Invalid digest for {service}")
+        raise SystemExit(f"Invalid digest for {service}: {digest}")
 
-    path = Path("kubernetes/deployments") / f"{service}.yaml"
+    path = Path("kubernetes/deployments") / (service + ".yaml")
 
     if not path.exists():
         raise SystemExit(f"Missing manifest: {path}")
@@ -315,16 +317,19 @@ for service, digest in deployments.items():
     updated = False
 
     for index, line in enumerate(lines):
+
         if (
             line.lstrip().startswith("image:")
             and f"devsecops-{service}" in line
         ):
             indent = line[:len(line) - len(line.lstrip())]
 
-            lines[index] = (
-                f"{indent}image: {registry}/devsecops-{service}@{digest}\n"
+            new_image = (
+                f"{indent}image: "
+                f"{registry}/devsecops-{service}@{digest}"
             )
 
+            lines[index] = new_image + chr(10)
             updated = True
             break
 
@@ -335,6 +340,8 @@ for service, digest in deployments.items():
 
     path.write_text("".join(lines))
     print(f"Updated {service}: {digest}")
+
+print("All four deployment manifests updated successfully.")
 PY
                         '''
 
@@ -389,11 +396,11 @@ EOF
 
     post {
         success {
-            echo 'CI pipeline successful. Images pushed and GitOps updated.'
+            echo 'SUCCESS: Images pushed to ECR and GitOps repository updated.'
         }
 
         failure {
-            echo 'Pipeline failed. Check the failed stage in Console Output.'
+            echo 'FAILED: Check the Jenkins Console Output for the failed stage.'
         }
     }
 }
