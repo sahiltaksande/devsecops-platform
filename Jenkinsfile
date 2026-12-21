@@ -248,8 +248,8 @@ pipeline {
                                 value: env.BUILD_NUMBER
                             )
                         ],
-                        wait: true,
-                        propagate: true
+                        wait: false
+                        
                     )
                 }
             }

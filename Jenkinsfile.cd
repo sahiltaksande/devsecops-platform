@@ -183,44 +183,82 @@ pipeline {
 
         stage('Retrieve ECR Image Digests') {
             steps {
-                script {
-                    withCredentials([
-                        usernamePassword(
-                            credentialsId: 'aws-credentials',
-                            usernameVariable: 'AWS_ACCESS_KEY_ID',
-                            passwordVariable: 'AWS_SECRET_ACCESS_KEY'
-                        )
-                    ]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )
+                ]) {
+                    script {
+                        env.DIGEST_USER_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-user-service \
+                                  --image-ids imageTag=${params.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                        def services = [
-                            'USER_SERVICE': 'devsecops-user-service',
-                            'PRODUCT_SERVICE': 'devsecops-product-service',
-                            'ORDER_SERVICE': 'devsecops-order-service',
-                            'FRONTEND': 'devsecops-frontend'
-                        ]
+                        env.DIGEST_PRODUCT_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-product-service \
+                                  --image-ids imageTag=${params.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                        services.each { key, repository ->
+                        env.DIGEST_ORDER_SERVICE = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-order-service \
+                                  --image-ids imageTag=${params.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                            def digest = sh(
-                                script: """
-                                    aws ecr describe-images \
-                                      --repository-name ${repository} \
-                                      --image-ids imageTag=${params.IMAGE_TAG} \
-                                      --region ${env.AWS_DEFAULT_REGION} \
-                                      --query 'imageDetails[0].imageDigest' \
-                                      --output text
-                                """,
-                                returnStdout: true
-                            ).trim()
+                        env.DIGEST_FRONTEND = sh(
+                            script: """
+                                aws ecr describe-images \
+                                  --repository-name devsecops-frontend \
+                                  --image-ids imageTag=${params.IMAGE_TAG} \
+                                  --region ${env.AWS_DEFAULT_REGION} \
+                                  --query 'imageDetails[0].imageDigest' \
+                                  --output text
+                            """,
+                            returnStdout: true
+                        ).trim()
 
-                            if (!(digest ==~ /^sha256:[0-9a-f]{64}$/)) {
-                                error("Invalid ECR digest for ${repository}: ${digest}")
-                            }
-
-                            env["DIGEST_${key}"] = digest
-
-                            echo "${repository}: ${digest}"
+                        if (!(env.DIGEST_USER_SERVICE ==~ /^sha256:[0-9a-f]{64}$/)) {
+                            error("Invalid user-service digest: ${env.DIGEST_USER_SERVICE}")
                         }
+
+                        if (!(env.DIGEST_PRODUCT_SERVICE ==~ /^sha256:[0-9a-f]{64}$/)) {
+                            error("Invalid product-service digest: ${env.DIGEST_PRODUCT_SERVICE}")
+                        }
+
+                        if (!(env.DIGEST_ORDER_SERVICE ==~ /^sha256:[0-9a-f]{64}$/)) {
+                            error("Invalid order-service digest: ${env.DIGEST_ORDER_SERVICE}")
+                        }
+
+                        if (!(env.DIGEST_FRONTEND ==~ /^sha256:[0-9a-f]{64}$/)) {
+                            error("Invalid frontend digest: ${env.DIGEST_FRONTEND}")
+                        }
+
+                        echo "User service: ${env.DIGEST_USER_SERVICE}"
+                        echo "Product service: ${env.DIGEST_PRODUCT_SERVICE}"
+                        echo "Order service: ${env.DIGEST_ORDER_SERVICE}"
+                        echo "Frontend: ${env.DIGEST_FRONTEND}"
                     }
                 }
             }
@@ -368,7 +406,7 @@ for service, digest in deployments.items():
         f"{registry}/devsecops-{service}@{digest}"
     )
 
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\\n".join(lines) + "\\n")
 
     updated = path.read_text()
 
@@ -415,7 +453,6 @@ PY
                                 passwordVariable: 'GIT_TOKEN'
                             )
                         ]) {
-
                             sh '''
                                 set +x
 
