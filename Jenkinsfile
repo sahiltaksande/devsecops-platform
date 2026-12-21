@@ -332,6 +332,7 @@ annotations = {
     "app.devsecops.io/release-version": release_version,
     "app.devsecops.io/release-commit": release_commit,
     "app.devsecops.io/release-trigger": "jenkins-ci",
+    "kubernetes.io/change-cause": f"Release {release_version} | Jenkins CI",
 }
 
 def indent(line):
@@ -375,7 +376,7 @@ for service, digest in deployments.items():
             metadata_end = i
             break
 
-    # Preserve labels and remove any previous annotations block.
+    # Preserve labels and remove previous annotations.
     metadata_body = lines[metadata_index + 1:metadata_end]
     preserved = []
     i = 0
@@ -399,7 +400,7 @@ for service, digest in deployments.items():
         preserved.append(line)
         i += 1
 
-    # Add the fresh release annotations.
+    # Add all four release annotations.
     new_annotations = ["      annotations:"]
 
     for key, value in annotations.items():
@@ -432,11 +433,12 @@ for service, digest in deployments.items():
 
     path.write_text(chr(10).join(lines) + chr(10))
 
-    # Validate the written manifest.
+    # Validate every annotation.
     updated = path.read_text()
 
     for key, value in annotations.items():
         expected = f'{key}: "{value}"'
+
         if expected not in updated:
             raise SystemExit(
                 f"Annotation validation failed: {key} in {path}"
@@ -448,6 +450,7 @@ for service, digest in deployments.items():
     print(f"Updated and validated: {service}")
     print(f"  Release: {release_version}")
     print(f"  Commit: {release_commit}")
+    print(f"  Change cause: Release {release_version} | Jenkins CI")
     print(f"  Digest: {digest}")
 
 print("All four Deployment manifests updated successfully.")
@@ -506,7 +509,7 @@ EOF
 
     post {
         success {
-            echo 'SUCCESS: Images pushed to ECR and all four GitOps Deployments updated with release annotations.'
+            echo 'SUCCESS: Images pushed to ECR and all four GitOps Deployments updated with release annotations and change-cause.'
         }
 
         failure {
