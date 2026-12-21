@@ -2,6 +2,11 @@
 pipeline {
     agent any
 
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
     environment {
         IMAGE_TAG = ''
         GIT_COMMIT_FULL = ''
@@ -14,18 +19,20 @@ pipeline {
                 checkout scm
 
                 script {
-                    env.IMAGE_TAG = sh(
-                        script: 'git rev-parse --short=12 HEAD',
-                        returnStdout: true
-                    ).trim()
-
-                    env.GIT_COMMIT_FULL = sh(
+                    def commit = sh(
                         script: 'git rev-parse HEAD',
                         returnStdout: true
                     ).trim()
 
+                    if (!(commit ==~ /^[0-9a-f]{40}$/)) {
+                        error("Invalid Git commit SHA: ${commit}")
+                    }
+
+                    env.GIT_COMMIT_FULL = commit
+                    env.IMAGE_TAG = commit.take(12)
+
                     echo "Image tag: ${env.IMAGE_TAG}"
-                    echo "Commit: ${env.GIT_COMMIT_FULL}"
+                    echo "Full commit: ${env.GIT_COMMIT_FULL}"
                 }
             }
         }
@@ -113,6 +120,22 @@ pipeline {
             }
         }
 
+        stage('Validate Image Tag') {
+            steps {
+                script {
+                    if (!env.IMAGE_TAG?.trim()) {
+                        error('IMAGE_TAG is empty.')
+                    }
+
+                    if (!(env.IMAGE_TAG ==~ /^[0-9a-f]{12}$/)) {
+                        error("Invalid IMAGE_TAG: ${env.IMAGE_TAG}")
+                    }
+
+                    echo "Validated Docker image tag: ${env.IMAGE_TAG}"
+                }
+            }
+        }
+
         stage('Build Docker Images') {
             steps {
                 sh '''
@@ -185,7 +208,10 @@ pipeline {
         stage('Trigger CD Pipeline') {
             steps {
                 script {
-                    echo "CI passed. Triggering CD for commit ${env.GIT_COMMIT_FULL}"
+                    echo "CI passed. Triggering CD."
+                    echo "Commit: ${env.GIT_COMMIT_FULL}"
+                    echo "Image tag: ${env.IMAGE_TAG}"
+                    echo "CI build: ${env.BUILD_NUMBER}"
 
                     build(
                         job: 'devsecops-platform-cd',
@@ -213,11 +239,11 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: CI passed and the CD pipeline completed successfully.'
+            echo 'SUCCESS: CI passed and CD completed successfully.'
         }
 
         failure {
-            echo 'FAILED: CI or downstream CD failed. Check the relevant Jenkins console output.'
+            echo 'FAILED: CI or downstream CD failed. Check console output.'
         }
 
         always {
