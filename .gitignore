@@ -36,3 +36,7 @@ crash.log
 
 # Test and coverage reports
 coverage/
+
+# Terraform execution plans
+*.plan
+*.tfplan
