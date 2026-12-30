@@ -1,117 +1,76 @@
-# 🚀 End-to-End CI/CD Pipeline with AWS EKS
+# 🚀 End-to-End CI/CD Pipeline with Amazon EKS
 
 <p align="center">
-  <img src="https://img.shields.io/badge/AWS-Cloud-orange?logo=amazonaws" />
-  <img src="https://img.shields.io/badge/Kubernetes-EKS-326CE5?logo=kubernetes" />
-  <img src="https://img.shields.io/badge/CI%2FCD-Jenkins-D24939?logo=jenkins" />
-  <img src="https://img.shields.io/badge/GitOps-Argo%20CD-EF7B4D?logo=argo" />
-  <img src="https://img.shields.io/badge/IaC-Terraform-844FBA?logo=terraform" />
-  <img src="https://img.shields.io/badge/Containers-Docker-2496ED?logo=docker" />
+  <img src="https://img.shields.io/badge/AWS-Cloud-orange?style=flat-square&amp;logo=amazonaws" alt="AWS" />
+  <img src="https://img.shields.io/badge/Kubernetes-EKS-326CE5?style=flat-square&amp;logo=kubernetes" alt="Kubernetes" />
+  <img src="https://img.shields.io/badge/CI%2FCD-Jenkins-D24939?style=flat-square&amp;logo=jenkins" alt="Jenkins" />
+  <img src="https://img.shields.io/badge/GitOps-Argo%20CD-EF7B4D?style=flat-square&amp;logo=argo" alt="Argo CD" />
+  <img src="https://img.shields.io/badge/IaC-Terraform-844FBA?style=flat-square&amp;logo=terraform" alt="Terraform" />
+  <img src="https://img.shields.io/badge/Containers-Docker-2496ED?style=flat-square&amp;logo=docker" alt="Docker" />
 </p>
 
-**An end-to-end container delivery platform** that automates application testing, image creation, artifact promotion, and Kubernetes deployments using Jenkins, Amazon ECR, Amazon EKS, and Argo CD.
+An end-to-end container delivery platform that automates application validation, image builds, artifact promotion, and GitOps-based Kubernetes deployments using **Jenkins, Amazon ECR, Amazon EKS, Terraform, and Argo CD**.
 
-The project demonstrates how application changes move from source control to running Kubernetes workloads, with traceable releases, immutable image references, GitOps-based deployments, and a Git-based rollback process.
+The project emphasizes tested artifact reuse, immutable image references, release traceability, and Git-based rollback.
+
+> **Build once. Test the artifact. Promote the same artifact. Deploy through Git.**
 
 ---
 
 ## 📌 1. Project Overview
 
-This project implements a CI/CD workflow for a microservices-based application consisting of:
+The platform delivers a microservices-based application consisting of four containerized components: **User Service, Product Service, Order Service, and Frontend**, backed by PostgreSQL.
 
-- User Service
-- Product Service
-- Order Service
-- Frontend
+### Key Features
 
-The platform uses Jenkins for continuous integration and delivery, Amazon ECR for container image storage, Amazon EKS for Kubernetes workloads, and Argo CD for GitOps-based deployment management.
-
-> **Core engineering principle:** Build once, test the artifact, promote that exact artifact, and deploy it through a controlled and traceable process.
-
-### ✨ Key Features
-
-- Automated source checkout, testing, and quality analysis.
-- Secret and dependency scanning.
-- Docker image building and vulnerability scanning.
-- Reuse of tested CI artifacts during CD instead of rebuilding images.
-- ECR image publishing with source-commit-based tags.
-- Deployment using immutable image digests.
-- GitOps-based Kubernetes deployments through Argo CD.
-- Deployment metadata for release traceability.
-- Rollback through Git history and Argo CD reconciliation.
+- Automated testing, code quality analysis, and security scanning.
+- Separate CI and CD pipelines with parameterized artifact promotion.
+- Commit-based image tags and immutable digest-based deployments.
+- Terraform-provisioned AWS infrastructure.
+- Argo CD automated synchronization and self-healing.
+- Traceable releases using Jenkins build numbers and source commits.
+- Demonstrated Git-based application rollback.
 
 ---
 
 ## 🏗️ 2. System Architecture
 
 ```text
-                  DEVELOPER
-                      |
-                      | Push code
-                      v
-               GitHub - Platform Repo
-                      |
-                      | Manually start CI
-                      v
-              JENKINS CI PIPELINE
-                      |
-          +-----------+-----------+
-          |           |           |
-       Gitleaks     Tests      SonarQube
-          |           |           |
-          +-----------+-----------+
-                      |
-              Dependency Scans
-                      |
-              Docker Image Build
-                      |
-                Trivy Scan
-                      |
-             Archive CI Artifacts
-                      |
-               CI SUCCESS
-                      |
-             Automatically trigger
-                      |
-                      v
-              JENKINS CD PIPELINE
-                      |
-             Retrieve exact CI
-                build artifacts
-                      |
-                Push images
-                      v
-                 Amazon ECR
-                      |
-             Retrieve image digests
-                      |
-             Update Kubernetes
-                GitOps manifests
-                      |
-                      v
-               GitHub - GitOps Repo
-                      |
-                   Argo CD
-                  Auto Sync
-                      |
-                      v
-                  Amazon EKS
-                      |
-             Kubernetes Workloads
-                      |
-              Rolling Deployment
-                      |
-               Health Verification
+Developer → GitHub (Platform Repository)
+                    │
+                    │ Manual CI trigger
+                    ▼
+             Jenkins CI Pipeline
+         Tests · Quality · Security
+           Build · Scan · Archive
+                    │
+                    │ Successful CI triggers CD
+                    ▼
+             Jenkins CD Pipeline
+             Retrieve CI artifacts
+                    │
+                    ├── Push images ────────► Amazon ECR
+                    │                             │
+                    │                             │ Image pulls
+                    ▼                             │
+           GitHub (GitOps Repository)             │
+           Update image digests                  │
+                    │                             │
+                    ▼                             ▼
+                Argo CD ─── Auto-sync ─────► Amazon EKS
+                                               Workloads
 ```
 
-### 📂 Repository Separation
+**Application traffic:** Internet → Application Load Balancer → EKS application pods, with path-based routing configured through Kubernetes Gateway API resources. Backend services connect to PostgreSQL.
+
+### Repository Separation
 
 | Repository | Responsibility |
 |---|---|
-| `devsecops-platform` | Application source code, Dockerfiles, Jenkins pipelines, and Terraform infrastructure |
-| `devsecops-gitops` | Kubernetes manifests and Argo CD application configuration |
+| `devsecops-platform` | Application source, Dockerfiles, Jenkins pipelines, Terraform |
+| `devsecops-gitops` | Kubernetes manifests, Gateway API resources, Argo CD configuration |
 
-Separating application source from deployment configuration keeps application development and infrastructure delivery concerns independent.
+Application source and deployment configuration are maintained independently, with Git serving as the source of truth for deployed manifests.
 
 ---
 
@@ -119,106 +78,87 @@ Separating application source from deployment configuration keeps application de
 
 | Area | Technologies |
 |---|---|
-| Cloud | AWS |
-| Infrastructure as Code | Terraform |
-| Containerization | Docker |
-| Orchestration | Kubernetes, Amazon EKS |
-| CI/CD | Jenkins |
-| Image Registry | Amazon ECR |
-| GitOps | Argo CD |
-| Code Quality | SonarQube |
-| Secret Scanning | Gitleaks |
-| Image Scanning | Trivy |
-| Source Control | Git, GitHub |
-| Application Testing | Automated service tests |
+| Cloud & Infrastructure | AWS, Terraform, Amazon VPC |
+| Containers & Orchestration | Docker, Kubernetes, Amazon EKS |
+| CI/CD & GitOps | Jenkins, Argo CD, GitHub |
+| Container Registry | Amazon ECR |
+| Quality & Security | SonarQube, Gitleaks, Trivy, dependency auditing |
+| Testing | Automated service tests |
+| Database & Storage | PostgreSQL, Amazon EBS CSI Driver |
+| Networking | Application Load Balancer, Gateway API, AWS Load Balancer Controller |
 
 ---
 
 ## ☁️ 4. Infrastructure Provisioning
 
-AWS infrastructure is provisioned using **Terraform**.
+AWS infrastructure is provisioned using **Terraform**, independently of application delivery.
 
-### Infrastructure Components
-
-- VPC with public and private networking.
-- Internet Gateway and NAT Gateway.
-- Public and private route tables.
-- EKS cluster and managed worker nodes.
-- Amazon ECR repositories.
-- IAM permissions required by the infrastructure and workloads.
-- VPC endpoints for supported AWS services.
+| Component | Implementation |
+|---|---|
+| Networking | VPC, public and private subnets, route tables, Internet Gateway, NAT Gateway |
+| Kubernetes | Amazon EKS cluster with managed worker nodes |
+| Container Registry | Amazon ECR repositories for all four application images |
+| Access Control | IAM roles and OIDC-based IRSA for Kubernetes controllers |
+| Private Connectivity | VPC endpoints for supported AWS services |
+| Persistent Storage | EBS CSI Driver and dynamically provisioned EBS storage |
 
 ### Kubernetes Platform
 
-The cluster hosts:
+- Four application Deployments and their Services.
+- PostgreSQL StatefulSet with persistent storage.
+- Database migration Jobs.
+- Gateway API resources and AWS Load Balancer Controller integration.
+- Argo CD for application deployment and reconciliation.
 
-- Four application Deployments.
-- PostgreSQL StatefulSet.
-- Database migration Job.
-- Kubernetes Services.
-- Gateway API routing resources.
-- AWS Load Balancer Controller integration.
-- Argo CD for deployment reconciliation.
-
-Infrastructure provisioning and application delivery are handled as separate responsibilities: Terraform manages infrastructure, while Argo CD manages application resources from Git.
+Terraform manages the AWS infrastructure; Argo CD manages application resources declared in Git.
 
 ---
 
 ## 🔄 5. Continuous Integration (CI)
 
-**Jenkins Job:** `devsecops-platform-ci`
+**Jenkins job:** `devsecops-platform-ci`
 
-CI validates application changes and produces the container artifacts that are eligible for deployment.
-
-### CI Pipeline Stages
+CI validates source changes and produces tested container artifacts eligible for deployment.
 
 | Stage | Responsibility |
 |---|---|
-| Checkout | Retrieve source code and identify the exact commit |
-| Release Identification | Generate an image tag from the first 12 characters of the commit SHA |
-| Gitleaks | Detect accidentally committed secrets |
-| Service Tests | Execute user, product, and order service tests |
-| Dependency Scans | Check Python and frontend dependencies |
-| SonarQube | Perform code quality analysis |
+| Checkout & Release Identification | Retrieve source code and generate a 12-character commit-based image tag |
+| Gitleaks | Detect committed secrets |
+| Service Tests | Run user, product, and order service tests |
+| Dependency Scans | Audit Python and frontend dependencies |
+| SonarQube | Analyze code quality |
 | Image Tag Validation | Validate the generated image tag |
 | Docker Build | Build images for all four application components |
 | Artifact Preparation | Export images as Docker archives |
-| Trivy | Scan exported images for vulnerabilities |
-| Archive Artifacts | Store and fingerprint tested image archives |
-| Trigger CD | Start CD only after successful CI execution |
+| Trivy | Scan the exported images for vulnerabilities |
+| Archive Artifacts | Archive and fingerprint validated image artifacts |
+| Trigger CD | Automatically start CD after successful CI execution |
 
-### 🏷️ Artifact Identification
-
-Images are tagged using the source commit SHA.
+### Artifact Identification
 
 ```text
-Source commit:
-fe6d0d7d863a31ce196190f2b3a4445584dd2e80
-
-Image tag:
-fe6d0d7d863a
+Source commit: fe6d0d7d863a31ce196190f2b3a4445584dd2e80
+Image tag:     fe6d0d7d863a
 ```
 
-This connects the container image to the source revision from which it was built.
+The image tag identifies the source revision used to build the container.
 
-### CI Trigger Behaviour
+### Trigger Behaviour
 
-**Current implementation:**
+1. A developer pushes code to GitHub.
+2. CI is started manually through Jenkins **Build Now**.
+3. Successful CI automatically triggers the downstream CD job.
+4. Failed CI prevents the downstream CD job from being triggered.
 
-1. Developer pushes code to GitHub.
-2. CI is manually started using Jenkins Build Now.
-3. If CI succeeds, Jenkins automatically triggers CD.
-4. If CI fails, the deployment pipeline is not triggered.
-
-A GitHub webhook or pull-request-based CI trigger can be added as a future improvement.
+GitHub webhook-based CI triggering is a planned improvement.
 
 ---
 
 ## 🚀 6. Continuous Delivery (CD)
 
-**Jenkins Job:** `devsecops-platform-cd`
+**Jenkins job:** `devsecops-platform-cd`
 
-The CD pipeline promotes the exact images produced by a successful CI build. It does not rebuild the application images.
+CD promotes the exact image artifacts produced and validated by CI, without rebuilding them.
 
 ### Parameters Passed from CI
 
@@ -226,98 +166,62 @@ The CD pipeline promotes the exact images produced by a successful CI build. It 
 |---|---|
 | `GIT_COMMIT` | Full source commit SHA |
 | `IMAGE_TAG` | Twelve-character commit-based image tag |
-| `CI_BUILD_NUMBER` | Identifies the exact successful CI build |
+| `CI_BUILD_NUMBER` | Exact successful CI build containing the archived artifacts |
 
-### CD Pipeline Stages
+### CD Workflow
 
-1. **Validate Parameters** — Verify the commit SHA, image tag, and CI build number.
-2. **Checkout Source** — Check out the exact source commit and verify the checked-out revision.
-3. **Retrieve CI Artifacts** — Copy image archives from the specified CI build using Jenkins Copy Artifact.
-4. **Load Images** — Load the four previously tested Docker images.
-5. **Authenticate to ECR** — Use Jenkins-managed AWS credentials.
-6. **Publish Images** — Push application images to their respective ECR repositories.
-7. **Retrieve Image Digests** — Obtain the SHA-256 digest for each published image.
-8. **Update GitOps Repository** — Update Kubernetes manifests with image digests and release metadata.
-9. **Commit and Push** — Commit deployment configuration changes to GitOps.
+1. Validate input parameters and check out the exact source revision.
+2. Retrieve the four Docker image archives from the specified CI build using Jenkins Copy Artifact.
+3. Load the previously tested images.
+4. Authenticate to Amazon ECR using Jenkins-managed AWS credentials.
+5. Push images to their respective ECR repositories.
+6. Retrieve the SHA-256 digest of each published image.
+7. Update Kubernetes manifests in the GitOps repository with image digests and release metadata.
+8. Commit and push the deployment changes to GitHub.
 
-### 🔁 Why Reuse CI Artifacts?
-
-Rebuilding images during CD could produce different artifacts from those that passed CI.
-
-This implementation avoids that problem:
-
-```text
-       CONTINUOUS INTEGRATION
-       ----------------------
-       Build -> Scan -> Archive
-                    |
-                    v
-       CONTINUOUS DELIVERY
-       -------------------
-       Retrieve same artifact
-                    |
-                    v
-             Push to ECR
-                    |
-                    v
-             Deploy to EKS
-```
-
-**The artifact tested in CI is the artifact promoted by CD.**
+**Why reuse CI artifacts?** Rebuilding during CD could produce different artifacts from those that passed testing. Promoting the archived images preserves artifact consistency between CI and CD.
 
 ---
 
-## 🔐 7. Container Image Management & Security
+## 🔐 7. Image Management & Security
 
-Amazon ECR stores the four application images:
+### Amazon ECR
+
+All four application components have dedicated ECR repositories:
 
 - `devsecops-user-service`
 - `devsecops-product-service`
 - `devsecops-order-service`
 - `devsecops-frontend`
 
-### Image Tagging
+**Tag immutability:** Enabled on all four repositories to prevent an existing image tag from being overwritten.
 
-Images are tagged using the source commit SHA.
+### Digest-Based Deployment
 
-```text
-742875367662.dkr.ecr.ap-south-1.amazonaws.com/devsecops-user-service:fe6d0d7d863a
-```
-
-### Tag Immutability
-
-<badge color="success">Enabled</badge> Tag immutability is enabled on all four application repositories.
-
-This prevents an existing image tag from being overwritten with a different image.
-
-### Digest-Based Deployments
-
-Kubernetes manifests reference images using their SHA-256 digests rather than relying only on tags.
+Images are published using commit-based tags, but Kubernetes manifests reference the exact image digest.
 
 ```yaml
-image: 742875367662.dkr.ecr.ap-south-1.amazonaws.com/devsecops-user-service@sha256:<IMAGE_DIGEST>
+# Illustrative image reference
+image: AWS_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/devsecops-user-service@sha256:IMAGE_DIGEST
 ```
 
-This provides an exact image reference for each deployment and avoids ambiguity if image tags are reused elsewhere.
+This identifies the exact image deployed instead of relying on a tag alone.
 
 ### Credential Management
 
-Pipeline credentials are stored in **Jenkins Credentials Store** rather than hardcoded in Jenkinsfiles.
+Jenkins Credentials Store manages credentials for:
 
-The pipelines use managed credentials for:
-
-- Platform repository access.
-- GitOps repository access.
-- AWS authentication.
+- Platform and GitOps repository access.
+- AWS authentication for ECR publishing.
 - SonarQube authentication.
+
+Credentials are referenced by the pipelines rather than hardcoded in Jenkinsfiles. Kubernetes application secrets are managed separately from pipeline credentials.
 
 ---
 
 ## 🔀 8. GitOps Deployment with Argo CD
 
-Argo CD continuously monitors the GitOps repository and reconciles the Kubernetes cluster with the desired state defined in Git.
-
-### Argo CD Configuration
+Argo CD monitors the GitOps repository and reconciles the live Kubernetes cluster with the desired state defined in Git.
 
 | Setting | Value |
 |---|---|
@@ -325,141 +229,61 @@ Argo CD continuously monitors the GitOps repository and reconciles the Kubernete
 | Repository | `devsecops-gitops` |
 | Branch | `main` |
 | Manifest Path | `kubernetes` |
-| Namespace | `devsecops` |
+| Destination Namespace | `devsecops` |
 | Sync Policy | Automated |
 | Self-Healing | Enabled |
 
 ### Deployment Workflow
 
-1. Jenkins CD updates the Kubernetes image references.
-2. Jenkins commits and pushes the changes to GitHub.
-3. Argo CD detects the new Git revision.
-4. Argo CD compares the desired state with the live cluster state.
-5. Argo CD synchronizes the changes.
-6. Kubernetes performs the required rolling deployments.
+**Jenkins CD → GitOps commit → Argo CD detects the revision → Automatic sync → Kubernetes rolling deployment**
 
-> **Git is the source of truth for application deployment configuration.**
-
-Manual changes made directly to the cluster can be reconciled by Argo CD because self-healing is enabled.
+Jenkins CD does not deploy directly to the Kubernetes cluster. Its Git commit changes the desired state, and Argo CD detects and applies that change. Self-healing also reconciles unintended manual changes made to managed resources.
 
 ---
 
 ## 📊 9. Release Traceability
 
-Each deployment is associated with its Jenkins build and source commit.
-
-The deployment manifests include metadata such as:
+Jenkins build numbers are used as deployment release identifiers, with annotations linking releases to source code and container images.
 
 | Annotation | Purpose |
 |---|---|
-| `release-version` | Identifies the Jenkins deployment release |
-| `release-commit` | Records the source commit |
-| `release-trigger` | Identifies the deployment trigger |
-| `ci-build-number` | Identifies the CI build |
-| `cd-build-number` | Identifies the CD build |
-| `deployed-by` | Identifies the deployment system |
-| `deployment-strategy` | Records the deployment strategy |
-| `image-source` | Records the image source |
+| `release-version` | Jenkins deployment release identifier |
+| `release-commit` | Source commit SHA |
+| `release-trigger` | Deployment trigger |
+| `ci-build-number` | Associated CI build |
+| `cd-build-number` | Associated CD build |
+| `deployed-by` | Deployment system |
+| `deployment-strategy` | Deployment strategy |
+| `image-source` | Image source |
 
-Jenkins build numbers are used as deployment release identifiers rather than introducing a separate semantic versioning scheme.
-
-This makes it possible to correlate a Kubernetes deployment with its CI build, CD build, source commit, and container image.
+A deployment can therefore be correlated with its CI execution, CD execution, source revision, and exact container image.
 
 ---
 
-## ↩️ 10. Rollback Strategy
+## ↩️ 10. Git-Based Rollback
 
-Rollback is performed through Git rather than directly changing the Kubernetes Deployment.
+Rollback is performed by restoring the previous desired state in the GitOps repository, rather than changing a Kubernetes Deployment directly.
 
-### Why Git-Based Rollback?
+Using `kubectl rollout undo` alone changes the live state but not Git. Argo CD self-healing could reconcile that change back to the unwanted Git-defined version.
 
-Argo CD continuously reconciles the cluster with the GitOps repository.
-
-Using `kubectl rollout undo` alone would change the live cluster without changing the desired state in Git. Argo CD could subsequently reconcile the cluster back to the Git-defined version.
-
-### Rollback Workflow
-
-1. Identify the previous known-good deployment commit.
-2. Revert the unwanted deployment commit in the GitOps repository.
-3. Push the revert commit to GitHub.
-4. Argo CD detects the new Git revision.
-5. Argo CD synchronizes the previous image references.
-6. Kubernetes rolls the workloads back to the previous images.
-7. Verify the restored deployment and rollout history.
-
-### Demonstrated Rollback
-
-The project demonstrated a rollback from the build-33 deployment to the previous build-32 deployment.
+### Demonstrated Rollback: Build 33 → Build 32
 
 ```text
-        BUILD 32
-            |
-            v
-        BUILD 33
-            |
-            v
-     Git Revert of Build 33
-            |
-            v
-       Argo CD Auto-Sync
-            |
-            v
-  Previous Build 32 Images Restored
+Build 32 → Build 33 → Git revert → Argo CD auto-sync → Build 32 restored
 ```
 
-The rollback was verified through the Git revert push, Argo CD synchronization, and Kubernetes rollout history.
+1. Identify the previous known-good deployment.
+2. Revert the unwanted GitOps deployment commit and push the revert.
+3. Argo CD detects the new Git revision and synchronizes the previous image references.
+4. Verify the restored workloads and Kubernetes rollout history.
+
+The rollback was demonstrated through a Git revert, Argo CD synchronization, and Kubernetes rollout history.
 
 ---
 
-## 📁 11. Repository Structure
+## 📸 11. Implementation Evidence
 
-The project is maintained across two repositories.
-
-### Platform Repository
-
-**`devsecops-platform`**
-
-Contains:
-
-- Application source code.
-- Dockerfiles.
-- Jenkins CI pipeline.
-- Jenkins CD pipeline.
-- Terraform infrastructure definitions.
-
-### GitOps Repository
-
-**`devsecops-gitops`**
-
-Contains:
-
-- Kubernetes Deployment manifests.
-- Service manifests.
-- StatefulSet and migration resources.
-- Gateway API configuration.
-- Argo CD application configuration.
-
-Keeping these repositories separate allows the CI pipeline to focus on building and validating application artifacts while the CD pipeline updates deployment configuration.
-
----
-
-## 📸 12. Screenshots & Implementation Evidence
-
-The screenshots below provide evidence of the implemented workflow.
-
-| Evidence | What It Demonstrates |
-|---|---|
-| CI Pipeline | Successful CI execution and pipeline stages |
-| CD Pipeline | Artifact retrieval, ECR publishing, and GitOps update |
-| ECR Repositories | Application repositories and tag immutability |
-| Argo CD Application | Healthy and Synced application state |
-| Kubernetes Workloads | Running application workloads and readiness |
-| Image Verification | Digest-based image references |
-| Git Rollback | Revert commit pushed to GitHub |
-| Argo CD Rollback | Automatic reconciliation after rollback |
-| Rollout History | Kubernetes deployment revision history |
-
-### Screenshot Directory
+Project screenshots document successful pipeline execution, ECR image management, Kubernetes deployment, and rollback verification.
 
 ```text
 screenshots/
@@ -482,48 +306,40 @@ screenshots/
 
 ---
 
-## 🧠 13. Key Engineering Decisions
+## 🧠 12. Key Engineering Decisions
 
-| Decision | Reason |
+| Decision | Engineering Rationale |
 |---|---|
-| Separate platform and GitOps repositories | Separate application delivery from deployment configuration |
-| Commit-based image tags | Connect images to source revisions |
-| Reuse archived CI artifacts | Avoid rebuilding images during CD |
-| ECR tag immutability | Prevent overwriting existing application image tags |
-| Digest-based deployment | Identify exact container images |
-| Jenkins build numbers | Provide traceable deployment release identifiers |
-| Argo CD auto-sync and self-heal | Keep cluster state aligned with Git |
-| Git-based rollback | Restore desired state through the same GitOps workflow |
+| Separate application and GitOps repositories | Separate source development from deployment configuration |
+| Commit-based image tags | Connect container images to source revisions |
+| CI artifact promotion | Deploy the same artifacts that passed validation |
+| Immutable tags and digest references | Prevent tag overwrites and select exact images |
+| Jenkins build-based release identifiers | Correlate source, pipeline execution, and deployment history |
+| Argo CD auto-sync and self-healing | Keep Kubernetes resources aligned with Git |
+| Git-based rollback | Restore a previous desired state through the same delivery workflow |
 
 ---
 
-## 🔮 14. Future Improvements
+## 🔮 13. Future Improvements
 
-Potential improvements to extend the platform:
+- GitHub webhooks, pull-request validation, and branch protection.
+- Environment-specific promotion and production approval gates.
+- Kubernetes runtime security and policy enforcement.
+- Centralized logging and distributed tracing.
+- Automated post-deployment smoke tests.
+- Progressive delivery using canary deployments.
+- Health-based automated rollback.
 
-- Trigger CI automatically through GitHub webhooks.
-- Add pull-request validation and branch protection.
-- Introduce approval gates before production deployment.
-- Add Kubernetes runtime security and policy enforcement.
-- Integrate centralized logging and distributed tracing.
-- Add automated post-deployment smoke tests.
-- Implement progressive delivery strategies such as canary deployments.
-- Add automated rollback based on deployment health metrics.
-
-*These are planned enhancements, not claims about the current implementation.*
+*These are planned enhancements, not features of the current implementation.*
 
 ---
 
 ## 🎯 Project Outcome
 
-This project demonstrates an end-to-end application delivery workflow using Jenkins, AWS, Kubernetes, and GitOps.
+The project demonstrates the complete application delivery lifecycle: **source validation → tested container artifacts → ECR publishing → GitOps deployment → release verification → rollback**.
 
-The implementation covers the complete path from source code validation to Kubernetes deployment, including artifact traceability, image security checks, digest-based releases, automated reconciliation, and Git-based rollback.
-
-**Build once. Test the artifact. Promote the same artifact. Deploy through Git. Make every release traceable.**
-
----
+It combines cloud infrastructure automation, secure CI/CD practices, immutable image delivery, and declarative Kubernetes deployment in a single production-oriented workflow.
 
 <p align="center">
-  <b>Built to demonstrate practical Cloud & DevOps engineering.</b>
+  <b>Build once. Promote with confidence. Make every release traceable.</b>
 </p>
